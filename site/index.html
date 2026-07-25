@@ -572,7 +572,7 @@ function buildSummary(){
   const pctOf = (u) => (total > 0 ? incomeOf(u)/total*100 : 100/state.users.length).toFixed(0);
 
   const t = ar
-    ? { title:"💰 التقسيم العادل", bills:"الفواتير", bill:"فاتورة", total:"الإجمالي",
+    ? { title:"💰 حصّتك", bills:"الفواتير", bill:"فاتورة", total:"الإجمالي",
         owes:"حصة كل شخص (حسب نسبة الدخل):" }
     : { title:"💰 Fair Split", bills:"Bills", bill:"Bill", total:"Total",
         owes:"Each person owes (by income share):" };
