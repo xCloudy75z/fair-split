@@ -149,6 +149,10 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
+  /* Let long names/labels wrap instead of forcing horizontal scroll */
+  .split-line .who,.total-line .who,.bill-head .t{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+  .split-line .val,.total-line .val,.bill-head .amt{flex:0 0 auto;margin-left:12px}
+
   .empty{
     text-align:center;color:var(--muted);padding:26px 10px;font-size:14px;
   }
@@ -250,13 +254,26 @@ let billSeq = 1;
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
-    if(raw){
-      const parsed = JSON.parse(raw);
-      if(parsed && Array.isArray(parsed.users)) state.users = parsed.users;
-      if(parsed && Array.isArray(parsed.bills)) state.bills = parsed.bills;
-      state.bills.forEach(b => { if(b.id >= billSeq) billSeq = b.id + 1; });
+    if(!raw) return;
+    const parsed = JSON.parse(raw);
+    // Sanitize everything so corrupt/hand-edited storage can never crash the UI
+    // or render "AED NaN". Coerce types; reassign clean sequential bill ids.
+    if(parsed && Array.isArray(parsed.users)){
+      state.users = parsed.users.map(u => ({
+        name:   (u && u.name   != null) ? String(u.name)   : "",
+        income: (u && u.income != null) ? String(u.income) : ""
+      }));
     }
-  }catch(e){ /* corrupt storage -> start clean */ }
+    if(parsed && Array.isArray(parsed.bills)){
+      state.bills = parsed.bills
+        .filter(b => b && typeof b === "object")
+        .map(b => ({
+          id: billSeq++,
+          label: b.label != null ? String(b.label) : "",
+          amount: Number.isFinite(+b.amount) ? Math.round(+b.amount * 100) / 100 : 0
+        }));
+    }
+  }catch(e){ /* corrupt storage -> start clean */ state.users = []; state.bills = []; }
 }
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
@@ -270,8 +287,12 @@ function displayName(u, i){
   const n = (u.name || "").trim();
   return n || ("User " + (i+1));
 }
+function incomeOf(u){
+  // Clamp to >= 0 so a stray "-5" can't produce negative (nonsense) shares.
+  return Math.max(0, parseFloat(u.income) || 0);
+}
 function totalIncome(){
-  return state.users.reduce((s,u)=> s + (parseFloat(u.income)||0), 0);
+  return state.users.reduce((s,u)=> s + incomeOf(u), 0);
 }
 
 /*
@@ -292,7 +313,7 @@ function splitBill(amount){
 
   // Raw share in cents for each user.
   const raw = state.users.map(u=>{
-    const w = equalFallback ? 1 : (parseFloat(u.income)||0);
+    const w = equalFallback ? 1 : incomeOf(u);
     const denom = equalFallback ? n : total;
     return (w / denom) * amountCents;
   });
@@ -394,11 +415,13 @@ function renderSettings(){
 function addBill(){
   const labelEl = document.getElementById("bill-label");
   const amtEl = document.getElementById("bill-amount");
-  const amount = parseFloat(amtEl.value);
-  if(!(amount > 0)){
+  const raw = parseFloat(amtEl.value);
+  if(!(raw > 0)){
     amtEl.focus();
     return;
   }
+  // Snap to fils on entry so every downstream total reconciles exactly.
+  const amount = Math.round(raw * 100) / 100;
   state.bills.unshift({ id: billSeq++, label: labelEl.value.trim(), amount: amount });
   labelEl.value = ""; amtEl.value = "";
   save();
@@ -466,7 +489,7 @@ function renderHome(){
       state.users.forEach((u,i)=>{
         const pct = equalFallback
           ? (100 / state.users.length)
-          : (total>0 ? (parseFloat(u.income)||0)/total*100 : 0);
+          : (total>0 ? incomeOf(u)/total*100 : 0);
         html += '<div class="split-line"><span class="who">' + escapeHtml(displayName(u,i))
           + '<span class="pct">' + pct.toFixed(1) + '%</span></span>'
           + '<span class="val">' + money(shares[i]) + '</span></div>';
@@ -528,7 +551,7 @@ function buildSummary(){
   const perPerson = new Array(state.users.length).fill(0);
   state.bills.forEach(b => splitBill(b.amount).shares.forEach((s,i)=> perPerson[i] += s));
   state.users.forEach((u,i)=>{
-    const pct = total > 0 ? (parseFloat(u.income)||0)/total*100 : 100/state.users.length;
+    const pct = total > 0 ? incomeOf(u)/total*100 : 100/state.users.length;
     lines.push("• " + displayName(u,i) + " — " + money(perPerson[i]) + " (" + pct.toFixed(0) + "%)");
   });
   return lines.join("\n");

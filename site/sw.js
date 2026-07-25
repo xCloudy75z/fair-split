@@ -1,8 +1,8 @@
 /* Fair Split — offline service worker.
-   Network-first: always serve the freshest version when online, fall back to
-   cache when offline. This avoids returning users getting stuck on a stale
-   version after an update. */
-const CACHE = "fair-split-v2";
+   Stale-while-revalidate: serve the cached shell instantly (no hang on flaky
+   mobile connections), then refresh the cache from the network in the
+   background so the next load is up to date. Works fully offline. */
+const CACHE = "fair-split-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -15,7 +15,10 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      // Cache each asset independently so one missing file can't fail the whole install.
+      .then((c) => Promise.allSettled(ASSETS.map((a) => c.add(a))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -31,17 +34,19 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  // Network-first, then cache. Fresh content wins when online; offline falls
-  // back to the cached copy (or the app shell for navigations).
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200 && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
+    caches.match(req).then((cached) => {
+      const network = fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === "basic") {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => cached || caches.match("./index.html"));
+      // Serve cache immediately if present; otherwise wait for the network.
+      return cached || network;
+    })
   );
 });
