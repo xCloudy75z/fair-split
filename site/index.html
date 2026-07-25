@@ -137,6 +137,10 @@
     background:#fff7e6;border:1px solid #ffe2a8;color:#8a6d1c;
     padding:10px 12px;border-radius:10px;font-size:13px;margin-top:12px;
   }
+  .seg{display:flex;gap:6px;background:#e9edef;padding:4px;border-radius:12px;max-width:300px}
+  .seg-btn{flex:1;border:0;background:transparent;padding:9px 12px;border-radius:9px;font-size:14.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:.15s;font-family:inherit}
+  .seg-btn.active{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+
   .btn-block{width:100%;margin-top:16px}
   .btn-block:disabled{opacity:.45;cursor:not-allowed}
 
@@ -240,6 +244,15 @@
       </div>
       <p class="hint" style="margin:10px 0 0">Everything is saved automatically on this device only.</p>
     </div>
+
+    <div class="card">
+      <h2>WhatsApp summary language</h2>
+      <p class="hint">Language for the copied summary text only. The app stays in English.</p>
+      <div class="seg">
+        <button id="lang-en" class="seg-btn active" onclick="setSummaryLang('en')">English</button>
+        <button id="lang-ar" class="seg-btn" onclick="setSummaryLang('ar')">العربية</button>
+      </div>
+    </div>
   </main>
 </div>
 
@@ -248,7 +261,7 @@
 
 /* ---------- State + persistence ---------- */
 const KEY = "fairSplit.v1";
-let state = { users: [], bills: [] };
+let state = { users: [], bills: [], summaryLang: "en" };
 let billSeq = 1;
 
 function load(){
@@ -272,6 +285,9 @@ function load(){
           label: b.label != null ? String(b.label) : "",
           amount: Number.isFinite(+b.amount) ? Math.round(+b.amount * 100) / 100 : 0
         }));
+    }
+    if(parsed && (parsed.summaryLang === "ar" || parsed.summaryLang === "en")){
+      state.summaryLang = parsed.summaryLang;
     }
   }catch(e){ /* corrupt storage -> start clean */ state.users = []; state.bills = []; }
 }
@@ -538,23 +554,48 @@ function renderHome(){
 
 /* ---------- Copy summary (for WhatsApp) ---------- */
 function buildSummary(){
+  const ar = state.summaryLang === "ar";
   const total = totalIncome();
-  const lines = ["💰 Fair Split", ""];
-
-  lines.push("Bills (" + state.bills.length + "):");
-  state.bills.forEach(b => lines.push("• " + (b.label || "Bill") + " — " + money(b.amount)));
   const sumAll = state.bills.reduce((s,b)=> s + b.amount, 0);
-  lines.push("Total: " + money(sumAll));
-  lines.push("");
-
-  lines.push("Each person owes (by income share):");
   const perPerson = new Array(state.users.length).fill(0);
   state.bills.forEach(b => splitBill(b.amount).shares.forEach((s,i)=> perPerson[i] += s));
-  state.users.forEach((u,i)=>{
-    const pct = total > 0 ? incomeOf(u)/total*100 : 100/state.users.length;
-    lines.push("• " + displayName(u,i) + " — " + money(perPerson[i]) + " (" + pct.toFixed(0) + "%)");
-  });
+
+  // Amount formatting: Western digits + grouping; currency side depends on language.
+  const amt = (n) => {
+    const num = Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+    return ar ? (num + " د.إ") : ("AED " + num);
+  };
+  const nameOf = (u,i) => {
+    const n = (u.name || "").trim();
+    return n || (ar ? ("مستخدم " + (i+1)) : ("User " + (i+1)));
+  };
+  const pctOf = (u) => (total > 0 ? incomeOf(u)/total*100 : 100/state.users.length).toFixed(0);
+
+  const t = ar
+    ? { title:"💰 التقسيم العادل", bills:"الفواتير", bill:"فاتورة", total:"الإجمالي",
+        owes:"حصة كل شخص (حسب نسبة الدخل):" }
+    : { title:"💰 Fair Split", bills:"Bills", bill:"Bill", total:"Total",
+        owes:"Each person owes (by income share):" };
+
+  const lines = [t.title, ""];
+  lines.push(t.bills + " (" + state.bills.length + "):");
+  state.bills.forEach(b => lines.push("• " + (b.label || t.bill) + " — " + amt(b.amount)));
+  lines.push(t.total + ": " + amt(sumAll));
+  lines.push("");
+  lines.push(t.owes);
+  state.users.forEach((u,i) => lines.push("• " + nameOf(u,i) + " — " + amt(perPerson[i]) + " (" + pctOf(u) + "%)"));
   return lines.join("\n");
+}
+
+function setSummaryLang(l){
+  state.summaryLang = (l === "ar") ? "ar" : "en";
+  save();
+  syncLangToggle();
+}
+function syncLangToggle(){
+  const ar = state.summaryLang === "ar";
+  document.getElementById("lang-en").classList.toggle("active", !ar);
+  document.getElementById("lang-ar").classList.toggle("active", ar);
 }
 
 async function copySummary(){
@@ -604,6 +645,7 @@ function escapeHtml(s){
 /* ---------- Boot ---------- */
 load();
 renderSettings();
+syncLangToggle();
 renderHome();
 
 /* ---------- PWA: offline service worker ---------- */
