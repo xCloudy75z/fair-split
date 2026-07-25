@@ -1,5 +1,8 @@
-/* Fair Split — offline service worker (cache-first app shell) */
-const CACHE = "fair-split-v1";
+/* Fair Split — offline service worker.
+   Network-first: always serve the freshest version when online, fall back to
+   cache when offline. This avoids returning users getting stuck on a stale
+   version after an update. */
+const CACHE = "fair-split-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -28,25 +31,17 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  // Navigations: try network, fall back to cached app shell (offline).
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req).catch(() => caches.match("./index.html"))
-    );
-    return;
-  }
-
-  // Everything else: cache-first, then network (and cache the result).
+  // Network-first, then cache. Fresh content wins when online; offline falls
+  // back to the cached copy (or the app shell for navigations).
   event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.status === 200 && res.type === "basic") {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }
         return res;
-      }).catch(() => hit);
-    })
+      })
+      .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
   );
 });
