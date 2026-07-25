@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Fair Split</title>
+<meta name="description" content="Split bills and invoices between people fairly, by income share.">
+<meta name="theme-color" content="#5ab19a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fair Split">
+<style>
+  :root{
+    --accent:#5ab19a;
+    --accent-dark:#489281;
+    --bg:#f4f6f8;
+    --card:#ffffff;
+    --ink:#243b40;
+    --muted:#7b8a90;
+    --line:#e3e8ea;
+    --danger:#d1495b;
+    --shadow:0 1px 3px rgba(36,59,64,.08),0 6px 20px rgba(36,59,64,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .wrap{max-width:640px;margin:0 auto;padding:0 16px 64px}
+
+  /* Header / nav */
+  header{
+    position:sticky;top:0;z-index:10;background:var(--bg);
+    padding:18px 0 10px;
+  }
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .logo{
+    width:34px;height:34px;border-radius:10px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--accent),var(--accent-dark));
+    display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
+  }
+  .brand h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.3px}
+  .brand span{font-size:12.5px;color:var(--muted)}
+  nav{display:flex;gap:6px;background:#e9edef;padding:4px;border-radius:12px}
+  nav button{
+    flex:1;border:0;background:transparent;padding:9px 12px;border-radius:9px;
+    font-size:14.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:.15s;
+  }
+  nav button.active{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+
+  /* Cards */
+  .card{
+    background:var(--card);border-radius:16px;box-shadow:var(--shadow);
+    padding:18px;margin-top:16px;
+  }
+  .card h2{margin:0 0 4px;font-size:16px;font-weight:700}
+  .card .hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+
+  label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:5px}
+  input[type=text],input[type=number]{
+    width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:11px;
+    font-size:16px;color:var(--ink);background:#fff;transition:.15s;font-family:inherit;
+  }
+  input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(90,177,154,.15)}
+  input::placeholder{color:#aeb9bd}
+
+  .btn{
+    border:0;border-radius:11px;padding:11px 16px;font-size:14.5px;font-weight:700;
+    cursor:pointer;font-family:inherit;transition:.15s;
+  }
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{background:var(--accent-dark)}
+  .btn-primary:active{transform:translateY(1px)}
+  .btn-ghost{background:transparent;color:var(--muted);font-weight:600}
+  .btn-ghost:hover{color:var(--danger)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* Users */
+  .stepper{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  .stepper .sbtn{
+    width:38px;height:38px;border-radius:11px;border:1.5px solid var(--line);
+    background:#fff;font-size:20px;font-weight:700;color:var(--accent);cursor:pointer;line-height:1;
+  }
+  .stepper .sbtn:hover{border-color:var(--accent)}
+  .stepper .count{font-size:18px;font-weight:700;min-width:22px;text-align:center}
+  .user-row{
+    display:grid;grid-template-columns:1fr 130px 34px;gap:10px;align-items:end;
+    margin-top:12px;
+  }
+  .user-row .x{
+    width:34px;height:44px;border:0;background:transparent;color:#c4ccce;font-size:20px;
+    cursor:pointer;border-radius:9px;
+  }
+  .user-row .x:hover{color:var(--danger);background:#fbe9ec}
+
+  /* Home: bill entry */
+  .bill-entry{display:grid;grid-template-columns:1fr 130px;gap:10px}
+  .bill-entry .add-row{grid-column:1/-1;display:flex;justify-content:flex-end}
+
+  /* Bill items */
+  .bill{
+    border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;
+  }
+  .bill-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .bill-head .t{font-weight:700;font-size:15px}
+  .bill-head .amt{font-weight:700;color:var(--accent-dark)}
+  .split-line{
+    display:flex;justify-content:space-between;padding:7px 0;font-size:14.5px;
+    border-top:1px dashed var(--line);
+  }
+  .split-line .who{color:var(--ink)}
+  .split-line .pct{color:var(--muted);font-size:12px;margin-left:6px}
+  .split-line .val{font-weight:600}
+  .bill-foot{display:flex;justify-content:flex-end;margin-top:8px}
+
+  /* Grand total */
+  .total-line{
+    display:flex;justify-content:space-between;padding:10px 0;font-size:15px;
+    border-top:1px solid var(--line);
+  }
+  .total-line:first-of-type{border-top:0}
+  .total-line .who{font-weight:600}
+  .total-line .val{font-weight:800;color:var(--accent-dark)}
+  .grand{
+    display:flex;justify-content:space-between;margin-top:12px;padding-top:12px;
+    border-top:2px solid var(--ink);font-size:16px;font-weight:800;
+  }
+
+  .note{
+    background:#fff7e6;border:1px solid #ffe2a8;color:#8a6d1c;
+    padding:10px 12px;border-radius:10px;font-size:13px;margin-top:12px;
+  }
+  .empty{
+    text-align:center;color:var(--muted);padding:26px 10px;font-size:14px;
+  }
+  .empty .big{font-size:34px;display:block;margin-bottom:8px;opacity:.6}
+  .row-actions{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">÷</div>
+      <div>
+        <h1>Fair Split</h1>
+        <span>Split bills by income, fairly</span>
+      </div>
+    </div>
+    <nav>
+      <button id="tab-home" class="active" onclick="showView('home')">Home</button>
+      <button id="tab-settings" onclick="showView('settings')">Settings</button>
+    </nav>
+  </header>
+
+  <!-- ===================== HOME ===================== -->
+  <main id="view-home">
+    <div class="card">
+      <h2>Add a bill or invoice</h2>
+      <p class="hint">Enter an amount and it will be split by each person's income share.</p>
+      <div class="bill-entry">
+        <div>
+          <label for="bill-label">Label (optional)</label>
+          <input type="text" id="bill-label" placeholder="e.g. Groceries" autocomplete="off">
+        </div>
+        <div>
+          <label for="bill-amount">Amount (AED)</label>
+          <input type="number" id="bill-amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div class="add-row">
+          <button class="btn btn-primary" onclick="addBill()">+ Add bill</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="bills-card">
+      <div class="row-actions" style="margin-top:0">
+        <h2 style="margin:0">Bills</h2>
+        <button class="btn btn-ghost" id="clear-bills-btn" onclick="clearBills()">Clear all</button>
+      </div>
+      <div id="bills-list"></div>
+    </div>
+
+    <div class="card" id="totals-card">
+      <h2>Grand total per person</h2>
+      <p class="hint">Across all bills above.</p>
+      <div id="totals-list"></div>
+    </div>
+  </main>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <main id="view-settings" class="hidden">
+    <div class="card">
+      <h2>Users &amp; income</h2>
+      <p class="hint">Set how many people share the bills, then enter each person's monthly income.</p>
+
+      <label>Number of users</label>
+      <div class="stepper">
+        <button class="sbtn" onclick="changeUserCount(-1)">−</button>
+        <span class="count" id="user-count">0</span>
+        <button class="sbtn" onclick="changeUserCount(1)">+</button>
+      </div>
+
+      <div id="users-list"></div>
+      <div class="empty" id="users-empty"><span class="big">👥</span>No users yet. Tap <b>+</b> to add one.</div>
+    </div>
+
+    <div class="card">
+      <h2>Total combined income</h2>
+      <div class="grand" style="border-top:0;margin-top:2px;padding-top:0">
+        <span>Total</span>
+        <span id="settings-total">AED 0.00</span>
+      </div>
+      <p class="hint" style="margin:10px 0 0">Everything is saved automatically on this device only.</p>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- State + persistence ---------- */
+const KEY = "fairSplit.v1";
+let state = { users: [], bills: [] };
+let billSeq = 1;
+
+function load(){
+  try{
+    const raw = localStorage.getItem(KEY);
+    if(raw){
+      const parsed = JSON.parse(raw);
+      if(parsed && Array.isArray(parsed.users)) state.users = parsed.users;
+      if(parsed && Array.isArray(parsed.bills)) state.bills = parsed.bills;
+      state.bills.forEach(b => { if(b.id >= billSeq) billSeq = b.id + 1; });
+    }
+  }catch(e){ /* corrupt storage -> start clean */ }
+}
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+}
+
+/* ---------- Helpers ---------- */
+function money(n){
+  return "AED " + Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function displayName(u, i){
+  const n = (u.name || "").trim();
+  return n || ("User " + (i+1));
+}
+function totalIncome(){
+  return state.users.reduce((s,u)=> s + (parseFloat(u.income)||0), 0);
+}
+
+/*
+  Split `amount` across users by income share, using the largest-remainder
+  method on integer fils so the shares always sum EXACTLY to the amount.
+  Falls back to an equal split when total income is 0.
+  Returns { shares:[numbers], equalFallback:bool }.
+*/
+function splitBill(amount){
+  const n = state.users.length;
+  if(n === 0) return { shares:[], equalFallback:false };
+
+  const amountCents = Math.round((parseFloat(amount)||0) * 100);
+  if(amountCents <= 0) return { shares: new Array(n).fill(0), equalFallback:false };
+
+  const total = totalIncome();
+  const equalFallback = total <= 0;
+
+  // Raw share in cents for each user.
+  const raw = state.users.map(u=>{
+    const w = equalFallback ? 1 : (parseFloat(u.income)||0);
+    const denom = equalFallback ? n : total;
+    return (w / denom) * amountCents;
+  });
+
+  const floors = raw.map(Math.floor);
+  let remainder = amountCents - floors.reduce((s,x)=>s+x,0);
+
+  // Distribute leftover fils to the largest fractional parts (ties -> lower index).
+  const order = raw
+    .map((v,i)=>({ i, frac: v - Math.floor(v) }))
+    .sort((a,b)=> b.frac - a.frac || a.i - b.i);
+
+  const extra = new Array(n).fill(0);
+  for(let k=0; k<remainder; k++){ extra[order[k].i] += 1; }
+
+  const shares = floors.map((f,i)=> (f + extra[i]) / 100);
+  return { shares, equalFallback };
+}
+
+/* ---------- View switching ---------- */
+function showView(v){
+  document.getElementById("view-home").classList.toggle("hidden", v!=="home");
+  document.getElementById("view-settings").classList.toggle("hidden", v!=="settings");
+  document.getElementById("tab-home").classList.toggle("active", v==="home");
+  document.getElementById("tab-settings").classList.toggle("active", v==="settings");
+  if(v==="home") renderHome();
+}
+
+/* ---------- Settings: users ---------- */
+function changeUserCount(delta){
+  if(delta > 0){
+    state.users.push({ name:"", income:"" });
+  }else{
+    if(state.users.length === 0) return;
+    const last = state.users[state.users.length-1];
+    const hasData = (last.name && last.name.trim()) || (last.income !== "" && last.income != null);
+    if(hasData && !confirm("Remove this user? Their name and income will be deleted.")) return;
+    state.users.pop();
+  }
+  save();
+  renderSettings();
+}
+
+function removeUser(i){
+  const u = state.users[i];
+  const hasData = (u.name && u.name.trim()) || (u.income !== "" && u.income != null);
+  if(hasData && !confirm("Remove " + displayName(u,i) + "? Their name and income will be deleted.")) return;
+  state.users.splice(i,1);
+  save();
+  renderSettings();
+}
+
+function onUserInput(i, field, value){
+  state.users[i][field] = value;
+  save();
+  document.getElementById("settings-total").textContent = money(totalIncome());
+}
+
+function renderSettings(){
+  document.getElementById("user-count").textContent = state.users.length;
+  const list = document.getElementById("users-list");
+  document.getElementById("users-empty").classList.toggle("hidden", state.users.length>0);
+
+  list.innerHTML = "";
+  state.users.forEach((u,i)=>{
+    const row = document.createElement("div");
+    row.className = "user-row";
+
+    const nameWrap = document.createElement("div");
+    nameWrap.innerHTML = '<label>Name</label>';
+    const name = document.createElement("input");
+    name.type = "text"; name.value = u.name || ""; name.placeholder = "User " + (i+1);
+    name.autocomplete = "off";
+    name.oninput = e => onUserInput(i, "name", e.target.value);
+    nameWrap.appendChild(name);
+
+    const incWrap = document.createElement("div");
+    incWrap.innerHTML = '<label>Income (AED)</label>';
+    const inc = document.createElement("input");
+    inc.type = "number"; inc.min = "0"; inc.step="0.01"; inc.inputMode="decimal";
+    inc.value = u.income ?? ""; inc.placeholder = "0";
+    inc.oninput = e => onUserInput(i, "income", e.target.value);
+    incWrap.appendChild(inc);
+
+    const x = document.createElement("button");
+    x.className = "x"; x.title = "Remove"; x.textContent = "×";
+    x.onclick = () => removeUser(i);
+
+    row.appendChild(nameWrap);
+    row.appendChild(incWrap);
+    row.appendChild(x);
+    list.appendChild(row);
+  });
+
+  document.getElementById("settings-total").textContent = money(totalIncome());
+}
+
+/* ---------- Home: bills ---------- */
+function addBill(){
+  const labelEl = document.getElementById("bill-label");
+  const amtEl = document.getElementById("bill-amount");
+  const amount = parseFloat(amtEl.value);
+  if(!(amount > 0)){
+    amtEl.focus();
+    return;
+  }
+  state.bills.unshift({ id: billSeq++, label: labelEl.value.trim(), amount: amount });
+  labelEl.value = ""; amtEl.value = "";
+  save();
+  renderHome();
+  labelEl.focus();
+}
+
+function removeBill(id){
+  state.bills = state.bills.filter(b => b.id !== id);
+  save();
+  renderHome();
+}
+
+function clearBills(){
+  if(state.bills.length === 0) return;
+  if(!confirm("Clear all bills? This cannot be undone.")) return;
+  state.bills = [];
+  save();
+  renderHome();
+}
+
+function renderHome(){
+  const billsCard = document.getElementById("bills-card");
+  const totalsCard = document.getElementById("totals-card");
+  const list = document.getElementById("bills-list");
+  const totals = document.getElementById("totals-list");
+  const total = totalIncome();
+
+  // No users at all.
+  if(state.users.length === 0){
+    billsCard.classList.add("hidden");
+    totalsCard.classList.add("hidden");
+    if(!document.getElementById("no-users-msg")){
+      const div = document.createElement("div");
+      div.className = "card"; div.id = "no-users-msg";
+      div.innerHTML = '<div class="empty"><span class="big">⚙️</span>Set up users in <b>Settings</b> first, then come back to split bills.</div>';
+      document.getElementById("view-home").appendChild(div);
+    }
+    return;
+  }
+  const nu = document.getElementById("no-users-msg");
+  if(nu) nu.remove();
+  billsCard.classList.remove("hidden");
+  totalsCard.classList.remove("hidden");
+
+  document.getElementById("clear-bills-btn").disabled = state.bills.length === 0;
+
+  // Bills list.
+  list.innerHTML = "";
+  if(state.bills.length === 0){
+    list.innerHTML = '<div class="empty"><span class="big">🧾</span>No bills yet. Add one above.</div>';
+  }else{
+    let anyFallback = false;
+    state.bills.forEach(b=>{
+      const { shares, equalFallback } = splitBill(b.amount);
+      if(equalFallback) anyFallback = true;
+      const el = document.createElement("div");
+      el.className = "bill";
+
+      let html = '<div class="bill-head">'
+        + '<span class="t">' + escapeHtml(b.label || "Bill") + '</span>'
+        + '<span class="amt">' + money(b.amount) + '</span></div>';
+
+      state.users.forEach((u,i)=>{
+        const pct = equalFallback
+          ? (100 / state.users.length)
+          : (total>0 ? (parseFloat(u.income)||0)/total*100 : 0);
+        html += '<div class="split-line"><span class="who">' + escapeHtml(displayName(u,i))
+          + '<span class="pct">' + pct.toFixed(1) + '%</span></span>'
+          + '<span class="val">' + money(shares[i]) + '</span></div>';
+      });
+      el.innerHTML = html;
+
+      const foot = document.createElement("div");
+      foot.className = "bill-foot";
+      const del = document.createElement("button");
+      del.className = "btn btn-ghost"; del.textContent = "Remove";
+      del.onclick = () => removeBill(b.id);
+      foot.appendChild(del);
+      el.appendChild(foot);
+
+      list.appendChild(el);
+    });
+
+    if(anyFallback){
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = "No incomes entered yet, so bills are split equally. Add incomes in Settings for an income-based split.";
+      list.appendChild(note);
+    }
+  }
+
+  // Grand totals per person.
+  totals.innerHTML = "";
+  const perPerson = new Array(state.users.length).fill(0);
+  state.bills.forEach(b=>{
+    const { shares } = splitBill(b.amount);
+    shares.forEach((s,i)=> perPerson[i] += s);
+  });
+  state.users.forEach((u,i)=>{
+    const line = document.createElement("div");
+    line.className = "total-line";
+    line.innerHTML = '<span class="who">' + escapeHtml(displayName(u,i)) + '</span>'
+      + '<span class="val">' + money(perPerson[i]) + '</span>';
+    totals.appendChild(line);
+  });
+  const grand = document.createElement("div");
+  grand.className = "grand";
+  const sumAll = state.bills.reduce((s,b)=> s + b.amount, 0);
+  grand.innerHTML = '<span>All bills</span><span>' + money(sumAll) + '</span>';
+  totals.appendChild(grand);
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+/* ---------- Boot ---------- */
+load();
+renderSettings();
+renderHome();
+
+/* ---------- PWA: offline service worker ---------- */
+if("serviceWorker" in navigator){
+  window.addEventListener("load", ()=>{
+    navigator.serviceWorker.register("sw.js").catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
