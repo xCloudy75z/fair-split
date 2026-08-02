@@ -555,7 +555,6 @@ function renderHome(){
 /* ---------- Copy summary (for WhatsApp) ---------- */
 function buildSummary(){
   const ar = state.summaryLang === "ar";
-  const total = totalIncome();
   const sumAll = state.bills.reduce((s,b)=> s + b.amount, 0);
   const perPerson = new Array(state.users.length).fill(0);
   state.bills.forEach(b => splitBill(b.amount).shares.forEach((s,i)=> perPerson[i] += s));
@@ -569,21 +568,19 @@ function buildSummary(){
     const n = (u.name || "").trim();
     return n || (ar ? ("مستخدم " + (i+1)) : ("User " + (i+1)));
   };
-  const pctOf = (u) => (total > 0 ? incomeOf(u)/total*100 : 100/state.users.length).toFixed(0);
 
   const t = ar
-    ? { title:"💰 حصّتك", bills:"الفواتير", bill:"فاتورة", total:"الإجمالي",
-        owes:"حصة كل شخص (حسب نسبة الدخل):" }
-    : { title:"💰 Fair Split", bills:"Bills", bill:"Bill", total:"Total",
-        owes:"Each person owes (by income share):" };
+    ? { bills:"الفواتير", bill:"فاتورة", total:"الإجمالي", owes:"حصة كل شخص (حسب نسبة الدخل):" }
+    : { title:"💰 Fair Split", bills:"Bills", bill:"Bill", total:"Total", owes:"Each person owes (by income share):" };
 
-  const lines = [t.title, ""];
+  const lines = [];
+  if(!ar) lines.push(t.title, "");   // English keeps a title line; Arabic starts straight at the bills
   lines.push(t.bills + " (" + state.bills.length + "):");
   state.bills.forEach(b => lines.push("• " + (b.label || t.bill) + " — " + amt(b.amount)));
   lines.push(t.total + ": " + amt(sumAll));
   lines.push("");
   lines.push(t.owes);
-  state.users.forEach((u,i) => lines.push("• " + nameOf(u,i) + " — " + amt(perPerson[i]) + " (" + pctOf(u) + "%)"));
+  state.users.forEach((u,i) => lines.push("• " + nameOf(u,i) + " — " + amt(perPerson[i])));
   return lines.join("\n");
 }
 
